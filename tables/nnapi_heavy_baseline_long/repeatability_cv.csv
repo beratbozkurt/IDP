@@ -1,0 +1,2 @@
+platform,provider,workload_class,n_reps,mjperinf_mean,mjperinf_std,mjperinf_cv_pct,mjperinf_class,usperinf_mean,usperinf_std,usperinf_cv_pct,usperinf_class
+pixel_perfetto,nnapi,heavy,10,22.94132055349099,4.359694972895645,19.00367924649494,Marginal (10–20 %),154271.8,41051.13183390252,26.609614870574223,Poor (>20 %)

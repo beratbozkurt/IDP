@@ -1,0 +1,2 @@
+platform,provider,workload_class,n_reps,mjperinf_mean,mjperinf_std,mjperinf_cv_pct,mjperinf_class,usperinf_mean,usperinf_std,usperinf_cv_pct,usperinf_class
+pixel_perfetto,cpu,heavy,5,1.6646019612377099,0.11477601547837207,6.89510274234152,Acceptable (5–10 %),2313.8,2022.7437306787035,87.42085446791872,Poor (>20 %)

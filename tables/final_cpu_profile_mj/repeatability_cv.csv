@@ -1,0 +1,4 @@
+platform,provider,workload_class,n_reps,mjperinf_mean,mjperinf_std,mjperinf_cv_pct,mjperinf_class,usperinf_mean,usperinf_std,usperinf_cv_pct,usperinf_class
+pixel_perfetto,cpu,heavy,10,1.7138432653584554,0.054718734606919804,3.1927502189341226,Excellent (<5 %),3158.2,1352.167379514172,42.8144949501036,Poor (>20 %)
+pixel_perfetto,cpu,medium,10,0.22418504956355592,0.011774919769565653,5.252321594365503,Acceptable (5–10 %),439.3,149.31327990354896,33.988909606999535,Poor (>20 %)
+pixel_perfetto,cpu,small,10,0.006530875968011769,0.0004927160983970242,7.544410593775592,Acceptable (5–10 %),24.3,5.2925524193068805,21.780051108258768,Poor (>20 %)

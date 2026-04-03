@@ -1,0 +1,3 @@
+sweep_type,run_name,provider,workload_class,warmup_s,silence_s,measurement_s,cooldown_s,cycle_s,n_reps,runtime_s_mean,num_inferences_mean,usperinf_mean,usperinf_cv_pct,usperinf_first_last_drift_pct,energy_j_mean,energy_j_cv_pct,energy_j_first_last_drift_pct,mjperinf_mean,mjperinf_cv_pct,mjperinf_first_last_drift_pct
+cooldown,cooldown_m48_c00_cpu_medium-heavy,cpu,heavy,6,0,48,0,54,5,55.4,14490.8,3586.6,25.51577498793795,-14.492753623188396,24.3533478,38.82305995587158,36.87263616600437,1.6646511030932636,3.8578569736380555,2.911488685697849
+cooldown,cooldown_m48_c00_cpu_medium-heavy,cpu,medium,6,0,48,0,54,5,54.6,348102.4,268.4,71.46347872338258,46.116504854368934,70.773537,89.71342830126669,-33.823745200114466,0.20780042739617305,3.2919975191786306,-0.8678267932705396

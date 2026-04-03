@@ -1,0 +1,4 @@
+provider_scope,warmup_s,silence_s,measurement_s,cooldown_s
+all,6,3,48,0
+cpu,6,0,48,0
+nnapi,6,3,48,0

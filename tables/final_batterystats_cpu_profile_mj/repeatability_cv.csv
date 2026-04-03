@@ -1,0 +1,4 @@
+platform,provider,workload_class,n_reps,mjperinf_mean,mjperinf_std,mjperinf_cv_pct,mjperinf_class,usperinf_mean,usperinf_std,usperinf_cv_pct,usperinf_class
+pixel_batterystats,cpu,heavy,10,3.7417758676426125,0.5629497416593491,15.044988304283915,Marginal (10–20 %),1287.9,312.86896440664884,24.292954764084854,Poor (>20 %)
+pixel_batterystats,cpu,medium,10,0.5082449698944359,0.04875789836348362,9.59338532629468,Acceptable (5–10 %),168.9,28.434915938761705,16.835355795596037,Marginal (10–20 %)
+pixel_batterystats,cpu,small,10,0.01681377752983066,0.0015476641232634182,9.204737724866312,Acceptable (5–10 %),8.6,1.577621275493231,18.3444334359678,Marginal (10–20 %)

@@ -1,0 +1,60 @@
+codecarbon:
+  measure_power_secs: 1
+pixel:
+  binary_name: run_onnx_arm64
+  cpp_source: Ndk_test/run_onnx.cpp
+  cpu_cluster: all
+  device_dir: /data/local/tmp/onnx_benchmark
+  lib_path: Ndk_test/ort_android/jni/arm64-v8a/libonnxruntime.so
+  perfetto:
+    battery_poll_ms: 250
+    buffer_size_kb: 262144
+  power_rails:
+  - power.rails.cpu.little
+  - power.rails.cpu.mid
+  - power.rails.cpu.big
+  - power.rails.cpu.mid.mem
+  - power.rails.ddr.a
+  - power.rails.ddr.b
+  - power.rails.ddr.c
+  - power.rails.memory.interface
+  - power.rails.system.fabric
+  - power.rails.gpu
+  - power.rails.tpu
+  provider: cpu
+repeatability_workloads:
+  heavy: conv_w224_h224_cin3_cout3_zi_t.onnx
+  medium: conv_w128_h128_cin1_cout3_zi_t.onnx
+  small: relu_w64_h64_cin1_cout_zi_t.onnx
+reps:
+  repeatability: 10
+  sensitivity: 3
+sensitivity_conv_channel:
+  dir: models/conv_tconv_larger_channels/zi_f
+  models:
+  - conv_w128_h128_cin3_cout16_zi_f.onnx
+  - conv_w128_h128_cin16_cout128_zi_f.onnx
+  - conv_w128_h128_cin64_cout128_zi_f.onnx
+  - conv_w128_h128_cin128_cout512_zi_f.onnx
+  - conv_w128_h128_cin256_cout1024_zi_f.onnx
+sensitivity_conv_input:
+  dir: models/zi_t
+  models:
+  - conv_w32_h32_cin3_cout3_zi_t.onnx
+  - conv_w64_h64_cin3_cout3_zi_t.onnx
+  - conv_w128_h128_cin3_cout3_zi_t.onnx
+  - conv_w192_h192_cin3_cout3_zi_t.onnx
+  - conv_w224_h224_cin3_cout3_zi_t.onnx
+sensitivity_fc:
+  dir: models/fc_layers/zi_f
+  models:
+  - fc_inFeat64_outFeat32_zi_f.onnx
+  - fc_inFeat256_outFeat128_zi_f.onnx
+  - fc_inFeat1024_outFeat512_zi_f.onnx
+  - fc_inFeat2048_outFeat1024_zi_f.onnx
+  - fc_inFeat8192_outFeat4096_zi_f.onnx
+timing:
+  cooldown_s: 0
+  measurement_s: 48
+  silence_s: 0
+  warmup_s: 10

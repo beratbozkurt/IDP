@@ -1,0 +1,88 @@
+{
+  "config_path": "/Users/beratbozkurt/Desktop/Semester 3/IDP/validation/validation_config.yaml",
+  "config_snapshot": {
+    "cooldown_s": 0,
+    "measurement_s": 3600,
+    "pixel": {
+      "battery_capacity_mah": 4785,
+      "binary_name": "run_onnx_arm64",
+      "cpp_source": "Ndk_test/run_onnx.cpp",
+      "cpu_cluster": "all",
+      "device_dir": "/data/local/tmp/onnx_benchmark",
+      "lib_path": "Ndk_test/ort_android/jni/arm64-v8a/libonnxruntime.so",
+      "perfetto": {
+        "battery_poll_ms": 250,
+        "buffer_size_kb": 262144
+      },
+      "power_rails": [
+        "power.rails.cpu.little",
+        "power.rails.cpu.mid",
+        "power.rails.cpu.big",
+        "power.rails.cpu.mid.mem",
+        "power.rails.ddr.a",
+        "power.rails.ddr.b",
+        "power.rails.ddr.c",
+        "power.rails.memory.interface",
+        "power.rails.system.fabric",
+        "power.rails.gpu",
+        "power.rails.tpu"
+      ],
+      "provider": "cpu"
+    },
+    "repeatability_workloads": {
+      "heavy": "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w224_h224_cin3_cout3_zi_t.onnx",
+      "medium": "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w128_h128_cin1_cout3_zi_t.onnx",
+      "small": "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/relu_w64_h64_cin1_cout_zi_t.onnx"
+    },
+    "reps_repeatability": 10,
+    "reps_sensitivity": 3,
+    "sensitivity_conv_channel": [
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/conv_tconv_larger_channels/zi_f/conv_w128_h128_cin3_cout16_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/conv_tconv_larger_channels/zi_f/conv_w128_h128_cin16_cout128_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/conv_tconv_larger_channels/zi_f/conv_w128_h128_cin64_cout128_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/conv_tconv_larger_channels/zi_f/conv_w128_h128_cin128_cout512_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/conv_tconv_larger_channels/zi_f/conv_w128_h128_cin256_cout1024_zi_f.onnx"
+    ],
+    "sensitivity_conv_input": [
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w32_h32_cin3_cout3_zi_t.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w64_h64_cin3_cout3_zi_t.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w128_h128_cin3_cout3_zi_t.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w192_h192_cin3_cout3_zi_t.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w224_h224_cin3_cout3_zi_t.onnx"
+    ],
+    "sensitivity_fc": [
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/fc_layers/zi_f/fc_inFeat64_outFeat32_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/fc_layers/zi_f/fc_inFeat256_outFeat128_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/fc_layers/zi_f/fc_inFeat1024_outFeat512_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/fc_layers/zi_f/fc_inFeat2048_outFeat1024_zi_f.onnx",
+      "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/fc_layers/zi_f/fc_inFeat8192_outFeat4096_zi_f.onnx"
+    ],
+    "silence_s": 0,
+    "warmup_s": 10
+  },
+  "extra": {
+    "adb_serial": "adb-56040DLAQ004TS-2CoZW6._adb-tls-connect._tcp",
+    "device_dir": "/data/local/tmp/onnx_benchmark",
+    "measurement_s": 3600,
+    "model": "/Users/beratbozkurt/Desktop/Semester 3/IDP/models/zi_t/conv_w224_h224_cin3_cout3_zi_t.onnx",
+    "perfetto_buffer_s": 45,
+    "post_settle_s": 10,
+    "results_csv": "/Users/beratbozkurt/Desktop/Semester 3/IDP/validation/perfetto_discharge_runs/perfetto_discharge_20260403_151138_cpu/discharge_verification_results.csv",
+    "silence_s": 0,
+    "trace_path": "/Users/beratbozkurt/Desktop/Semester 3/IDP/validation/perfetto_discharge_runs/perfetto_discharge_20260403_151138_cpu/discharge_cpu_conv_w224_h224_cin3_cout3_zi_t.perfetto-trace",
+    "warmup_s": 10
+  },
+  "generated_at_utc": "2026-04-03T14:19:32.206333+00:00",
+  "host": {
+    "machine": "arm64",
+    "node": "Berat-MacBook-Air.local",
+    "python_platform": "macOS-26.3.1-arm64-arm-64bit",
+    "release": "25.3.0",
+    "system": "Darwin"
+  },
+  "mode": "discharge_verification",
+  "providers": [
+    "cpu"
+  ],
+  "script": "perfetto_discharge_verification.py"
+}

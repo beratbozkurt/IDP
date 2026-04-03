@@ -1,0 +1,13 @@
+sweep_type,provider_scope,recommended_value,max_mjperinf_cv_pct,mean_mjperinf_cv_pct,max_abs_drift_pct,cycle_s_mean,selection_rule
+cooldown,all,0,11.776113287969658,7.424971289638846,17.996876752425788,55.5,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+duration,all,48,15.344313183821695,8.442388052867544,15.1645044074643,58.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+silence,all,3,7.712770080786616,5.623942530898839,10.51407881745234,57.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+warmup,all,6,10.745712877609783,6.294747518352251,6.068273015475863,54.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+cooldown,cpu,0,3.857856973638055,3.574927246408343,2.911488685697849,54.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+duration,cpu,48,5.665207789492905,4.77738141934491,1.9120240237075736,58.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+silence,cpu,0,3.0327906797359883,2.4135186178334176,2.5988628677739665,54.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+warmup,cpu,6,3.0131369013723144,2.9323327948209523,5.207261962385457,54.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+cooldown,nnapi,0,11.776113287969658,11.275015332869348,17.996876752425788,57.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+duration,nnapi,48,15.344313183821695,12.10739468639018,15.1645044074643,58.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+silence,nnapi,3,7.712770080786616,7.599003253494254,10.51407881745234,57.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"
+warmup,nnapi,6,10.745712877609783,9.657162241883551,6.068273015475863,54.0,"lowest max CV, shortlist within 0.5 CV points, then lowest drift and shortest cycle"

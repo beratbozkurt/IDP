@@ -1,0 +1,99 @@
+# ═══════════════════════════════════════════════════════════════════════════
+#  Validation Configuration
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ── Timing (seconds) ─────────────────────────────────────────────────────
+# Pixel has no root → can't lock CPU governor.  Long warmup lets the
+# frequency governor ramp to steady-state before measurement.
+# Silence is 0 because even sleep() causes the governor to drop back
+# to idle, then it needs to ramp again during measurement → DVFS variance.
+# Longer measurement gives more Perfetto power samples (~1/s) for
+# more accurate energy integration.
+timing:
+  warmup_s: 6        # Phase 1: governor reaches steady-state (~10s needed on Pixel)
+  silence_s: 3          # Phase 2: skip (sleep causes governor drop → DVFS variance)
+  measurement_s: 48     # Phase 3: tracked window (≥10 Perfetto samples at ~1/s)
+  cooldown_s: 0        # Reduced-sweep result: 10s cooldown did not materially improve mJ/inf CV
+
+# ── Repetitions ──────────────────────────────────────────────────────────
+reps:
+  repeatability: 10     # Reps per workload for CV analysis
+  sensitivity: 3        # Reps per model for R² analysis
+
+# ── CodeCarbon (MacBook) ─────────────────────────────────────────────────
+codecarbon:
+  measure_power_secs: 1 # How often CodeCarbon samples power (seconds)
+
+# ── Pixel / Perfetto ─────────────────────────────────────────────────────
+pixel:
+  provider: "cpu"                    # cpu or nnapi
+  cpu_cluster: "all"                 # Pin to CPU cluster: little (0-3, 1.95GHz),
+                                     #   mid (4-6, 2.6GHz), big (7, 3.1GHz), or all
+                                     # Prevents thread migration between clusters → stable power
+  battery_capacity_mah: 4785         # Used to convert measured mAh into battery-% drop
+  device_dir: "/data/local/tmp/onnx_benchmark"   # Working dir on device
+  binary_name: "run_onnx_arm64"      # C++ benchmark binary
+  binary_path: "validation/device_runner/run_onnx_arm64"
+  lib_path: "validation/device_runner/ort_android/jni/arm64-v8a/libonnxruntime.so"
+  cpp_source: "validation/device_runner/run_onnx.cpp"
+  perfetto:
+    buffer_size_kb: 262144           # 256 MB trace buffer
+    battery_poll_ms: 250             # Battery counter polling interval
+  # Power rails to sum for total inference power (Pixel 9 / Tensor G4)
+  # Grouped by subsystem for analysis:
+  #   CPU compute:  cpu.little, cpu.mid, cpu.big, cpu.mid.mem
+  #   Memory:       ddr.a, ddr.b, ddr.c, memory.interface
+  #   SoC fabric:   system.fabric
+  #   Accelerators: gpu, tpu (used by NNAPI)
+  # Excluded (background noise): wifi.bt, modem, ufs, display, camera,
+  #   aoc.logic, radio.frontend, udfps, ldo.*, multimedia
+  power_rails:
+    - "power.rails.cpu.little"
+    - "power.rails.cpu.mid"
+    - "power.rails.cpu.big"
+    - "power.rails.cpu.mid.mem"
+    - "power.rails.ddr.a"
+    - "power.rails.ddr.b"
+    - "power.rails.ddr.c"
+    - "power.rails.memory.interface"
+    - "power.rails.system.fabric"
+    - "power.rails.gpu"
+    - "power.rails.tpu"
+
+# ── Repeatability workloads ──────────────────────────────────────────────
+# Each entry: workload_class → model filename (relative to models/zi_t/)
+repeatability_workloads:
+  small:  "relu_w64_h64_cin1_cout_zi_t.onnx"
+  medium: "conv_w128_h128_cin1_cout3_zi_t.onnx"
+  heavy:  "conv_w224_h224_cin3_cout3_zi_t.onnx"
+
+# ── Sensitivity models ───────────────────────────────────────────────────
+# conv_input: vary spatial size, fix channels (cin=3, cout=3)
+sensitivity_conv_input:
+  dir: "models/zi_t"
+  models:
+    - "conv_w32_h32_cin3_cout3_zi_t.onnx"
+    - "conv_w64_h64_cin3_cout3_zi_t.onnx"
+    - "conv_w128_h128_cin3_cout3_zi_t.onnx"
+    - "conv_w192_h192_cin3_cout3_zi_t.onnx"
+    - "conv_w224_h224_cin3_cout3_zi_t.onnx"
+
+# conv_channel: vary cin×cout, fix spatial (128×128)
+sensitivity_conv_channel:
+  dir: "models/conv_tconv_larger_channels/zi_f"
+  models:
+    - "conv_w128_h128_cin3_cout16_zi_f.onnx"
+    - "conv_w128_h128_cin16_cout128_zi_f.onnx"
+    - "conv_w128_h128_cin64_cout128_zi_f.onnx"
+    - "conv_w128_h128_cin128_cout512_zi_f.onnx"
+    - "conv_w128_h128_cin256_cout1024_zi_f.onnx"
+
+# fc_params: vary inFeat×outFeat
+sensitivity_fc:
+  dir: "models/fc_layers/zi_f"
+  models:
+    - "fc_inFeat64_outFeat32_zi_f.onnx"
+    - "fc_inFeat256_outFeat128_zi_f.onnx"
+    - "fc_inFeat1024_outFeat512_zi_f.onnx"
+    - "fc_inFeat2048_outFeat1024_zi_f.onnx"
+    - "fc_inFeat8192_outFeat4096_zi_f.onnx"
