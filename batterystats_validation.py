@@ -48,7 +48,7 @@ from validation_metadata import write_run_manifest
 
 # ── Paths ──────────────────────────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR
 OUTPUT_DIR = SCRIPT_DIR / "batterystats_results"
 DEFAULT_CONFIG = SCRIPT_DIR / "validation_config.yaml"
 
@@ -67,12 +67,12 @@ def load_config(config_path: Path) -> Dict:
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
 
-    # Resolve repeatability workload paths
+    # Resolve repeatability workload paths from the validation-local model bundle.
     rep_workloads = {}
     for wclass, fname in cfg.get("repeatability_workloads", {}).items():
         rep_workloads[wclass] = PROJECT_ROOT / "models" / "zi_t" / fname
 
-    # Resolve sensitivity model lists
+    # Resolve sensitivity model lists relative to the validation repo root.
     def _resolve_list(section_key: str) -> List[Path]:
         sec = cfg.get(section_key, {})
         base = PROJECT_ROOT / sec.get("dir", "")
@@ -157,7 +157,8 @@ def setup_device():
     dev_dir = PIXEL["device_dir"]
     binary = PIXEL["binary_name"]
     lib_path = PROJECT_ROOT / PIXEL["lib_path"]
-    binary_rel = PIXEL.get("binary_path", str(Path("Ndk_test") / binary))
+    cpp_shared_path = lib_path.parent / "libc++_shared.so"
+    binary_rel = PIXEL.get("binary_path", str(Path("device_runner") / binary))
     binary_path = PROJECT_ROOT / binary_rel
 
     print("\n── Setting up device ──────────────────────────────────")
@@ -195,7 +196,7 @@ def setup_device():
     # Push binary
     if not binary_path.exists():
         print(f"  ✗ Binary not found: {binary_path}")
-        print("    Compile the Android runner first (see validation/device_runner/build_android_runner.sh)")
+        print("    Compile the Android runner first (see device_runner/build_android_runner.sh)")
         sys.exit(1)
     _push_if_needed(binary_path, f"{dev_dir}/{binary}", binary, executable=True, always_push=True)
 
@@ -205,31 +206,19 @@ def setup_device():
         sys.exit(1)
     _push_if_needed(lib_path, f"{dev_dir}/libonnxruntime.so", "libonnxruntime.so")
 
-    # Push C++ standard library (required by the binary)
+    # Push bundled C++ standard library (required by the binary).
     print(f"  Pushing libc++_shared.so...", end="", flush=True)
-    ndk_cpp_lib = None
-    try:
-        clang_path = subprocess.run(
-            ["which", "aarch64-linux-android31-clang++"],
-            capture_output=True, text=True, timeout=5
-        )
-        if clang_path.returncode == 0:
-            ndk_root = Path(clang_path.stdout.strip()).parent.parent
-            ndk_cpp_lib = ndk_root / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
-    except Exception:
-        pass
-
-    if ndk_cpp_lib and ndk_cpp_lib.exists():
+    if cpp_shared_path.exists():
         remote_cpp = f"{dev_dir}/libc++_shared.so"
         remote_size = _remote_size(remote_cpp)
-        local_size = ndk_cpp_lib.stat().st_size
+        local_size = cpp_shared_path.stat().st_size
         if remote_size == local_size:
             print(" already present, skipping push ✓")
         else:
-            adb(f'push "{ndk_cpp_lib}" {remote_cpp}')
+            adb(f'push "{cpp_shared_path}" {remote_cpp}')
             print(" ✓")
     else:
-        print(" ⚠ (not found in NDK, may already be on device)")
+        print(" ⚠ (not bundled locally, may already be on device)")
 
     # Collect all models we need
     all_models = set()

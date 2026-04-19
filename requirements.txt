@@ -1,0 +1,9 @@
+numpy
+pandas
+matplotlib
+scipy
+PyYAML
+
+# Needed only for MacBook CodeCarbon runs.
+codecarbon
+onnxruntime

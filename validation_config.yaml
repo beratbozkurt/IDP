@@ -1,52 +1,52 @@
-# ═══════════════════════════════════════════════════════════════════════════
-#  Validation Configuration
-# ═══════════════════════════════════════════════════════════════════════════
+# Shared validation configuration.
+#
+# Most users only need to edit:
+#   - timing
+#   - pixel.provider
+#   - pixel.cpu_cluster
+#   - model groups below
 
-# ── Timing (seconds) ─────────────────────────────────────────────────────
-# Pixel has no root → can't lock CPU governor.  Long warmup lets the
-# frequency governor ramp to steady-state before measurement.
-# Silence is 0 because even sleep() causes the governor to drop back
-# to idle, then it needs to ramp again during measurement → DVFS variance.
-# Longer measurement gives more Perfetto power samples (~1/s) for
-# more accurate energy integration.
 timing:
-  warmup_s: 6        # Phase 1: governor reaches steady-state (~10s needed on Pixel)
-  silence_s: 3          # Phase 2: skip (sleep causes governor drop → DVFS variance)
-  measurement_s: 48     # Phase 3: tracked window (≥10 Perfetto samples at ~1/s)
-  cooldown_s: 0        # Reduced-sweep result: 10s cooldown did not materially improve mJ/inf CV
+  # Final CPU profile:    6 / 0 / 48 / 0
+  # Final NNAPI profile:  6 / 3 / 48 / 0
+  # The shared default keeps CPU-style silence_s: 0.
+  warmup_s: 6
+  silence_s: 0
+  measurement_s: 48
+  cooldown_s: 0
 
-# ── Repetitions ──────────────────────────────────────────────────────────
 reps:
-  repeatability: 10     # Reps per workload for CV analysis
-  sensitivity: 3        # Reps per model for R² analysis
+  repeatability: 10
+  sensitivity: 3
 
-# ── CodeCarbon (MacBook) ─────────────────────────────────────────────────
 codecarbon:
-  measure_power_secs: 1 # How often CodeCarbon samples power (seconds)
+  measure_power_secs: 1
 
-# ── Pixel / Perfetto ─────────────────────────────────────────────────────
 pixel:
-  provider: "cpu"                    # cpu or nnapi
-  cpu_cluster: "all"                 # Pin to CPU cluster: little (0-3, 1.95GHz),
-                                     #   mid (4-6, 2.6GHz), big (7, 3.1GHz), or all
-                                     # Prevents thread migration between clusters → stable power
-  battery_capacity_mah: 4785         # Used to convert measured mAh into battery-% drop
-  device_dir: "/data/local/tmp/onnx_benchmark"   # Working dir on device
-  binary_name: "run_onnx_arm64"      # C++ benchmark binary
-  binary_path: "validation/device_runner/run_onnx_arm64"
-  lib_path: "validation/device_runner/ort_android/jni/arm64-v8a/libonnxruntime.so"
-  cpp_source: "validation/device_runner/run_onnx.cpp"
+  # Provider can be overridden from the CLI with --provider cpu/nnapi.
+  provider: "cpu"
+
+  # CPU affinity for the Android runner: little, mid, big, or all.
+  cpu_cluster: "all"
+
+  # Pixel 9 battery capacity used only for battery-percent estimates.
+  battery_capacity_mah: 4785
+
+  # Device-side runner location.
+  device_dir: "/data/local/tmp/onnx_benchmark"
+  binary_name: "run_onnx_arm64"
+
+  # Local runner bundle.
+  binary_path: "device_runner/run_onnx_arm64"
+  lib_path: "device_runner/ort_android/jni/arm64-v8a/libonnxruntime.so"
+  cpp_source: "device_runner/run_onnx.cpp"
+
   perfetto:
-    buffer_size_kb: 262144           # 256 MB trace buffer
-    battery_poll_ms: 250             # Battery counter polling interval
-  # Power rails to sum for total inference power (Pixel 9 / Tensor G4)
-  # Grouped by subsystem for analysis:
-  #   CPU compute:  cpu.little, cpu.mid, cpu.big, cpu.mid.mem
-  #   Memory:       ddr.a, ddr.b, ddr.c, memory.interface
-  #   SoC fabric:   system.fabric
-  #   Accelerators: gpu, tpu (used by NNAPI)
-  # Excluded (background noise): wifi.bt, modem, ufs, display, camera,
-  #   aoc.logic, radio.frontend, udfps, ldo.*, multimedia
+    buffer_size_kb: 262144
+    battery_poll_ms: 250
+
+  # Selected Pixel 9 ODPM rails for inference-related energy.
+  # This is not total phone battery drain.
   power_rails:
     - "power.rails.cpu.little"
     - "power.rails.cpu.mid"
@@ -60,15 +60,13 @@ pixel:
     - "power.rails.gpu"
     - "power.rails.tpu"
 
-# ── Repeatability workloads ──────────────────────────────────────────────
-# Each entry: workload_class → model filename (relative to models/zi_t/)
+# Repeatability uses three representative workloads from models/zi_t.
 repeatability_workloads:
-  small:  "relu_w64_h64_cin1_cout_zi_t.onnx"
+  small: "relu_w64_h64_cin1_cout_zi_t.onnx"
   medium: "conv_w128_h128_cin1_cout3_zi_t.onnx"
-  heavy:  "conv_w224_h224_cin3_cout3_zi_t.onnx"
+  heavy: "conv_w224_h224_cin3_cout3_zi_t.onnx"
 
-# ── Sensitivity models ───────────────────────────────────────────────────
-# conv_input: vary spatial size, fix channels (cin=3, cout=3)
+# Sensitivity: vary spatial size, fixed cin=3/cout=3.
 sensitivity_conv_input:
   dir: "models/zi_t"
   models:
@@ -78,7 +76,7 @@ sensitivity_conv_input:
     - "conv_w192_h192_cin3_cout3_zi_t.onnx"
     - "conv_w224_h224_cin3_cout3_zi_t.onnx"
 
-# conv_channel: vary cin×cout, fix spatial (128×128)
+# Sensitivity: vary channel count, fixed 128x128 spatial size.
 sensitivity_conv_channel:
   dir: "models/conv_tconv_larger_channels/zi_f"
   models:
@@ -88,12 +86,47 @@ sensitivity_conv_channel:
     - "conv_w128_h128_cin128_cout512_zi_f.onnx"
     - "conv_w128_h128_cin256_cout1024_zi_f.onnx"
 
-# fc_params: vary inFeat×outFeat
+# Sensitivity: fully connected parameter scaling.
 sensitivity_fc:
-  dir: "models/fc_layers/zi_f"
-  models:
-    - "fc_inFeat64_outFeat32_zi_f.onnx"
-    - "fc_inFeat256_outFeat128_zi_f.onnx"
-    - "fc_inFeat1024_outFeat512_zi_f.onnx"
-    - "fc_inFeat2048_outFeat1024_zi_f.onnx"
-    - "fc_inFeat8192_outFeat4096_zi_f.onnx"
+  dir: "models/onnx_files_20_10_25/onnx/fc_layers"
+  recursive: true
+  glob: "fc*.onnx"
+  filename_prefix: "fc"
+
+# Additional operator-family sweeps.
+sensitivity_extra_groups:
+  - test_type: "jai_conv"
+    dir: "models/onnx_files_29_01_26/onnx/jpeg_ai_range/zi_f"
+    glob: "jai_conv_*.onnx"
+    limit: 10
+  - test_type: "jai_tconv"
+    dir: "models/onnx_files_29_01_26/onnx/jpeg_ai_range/zi_f"
+    glob: "jai_tconv_*.onnx"
+    limit: 10
+  - test_type: "jai_ds"
+    dir: "models/onnx_files_29_01_26/onnx/jpeg_ai_range/zi_f"
+    glob: "jai_ds_*.onnx"
+    limit: 10
+  - test_type: "jai_r"
+    dir: "models/onnx_files_29_01_26/onnx/jpeg_ai_range/zi_f"
+    glob: "jai_r_*.onnx"
+    limit: 10
+  - test_type: "jai_convr"
+    dir: "models/onnx_files_29_01_26/onnx/jpeg_ai_range/zi_f"
+    glob: "jai_convr_*.onnx"
+    limit: 10
+  - test_type: "jai_convlr"
+    dir: "models/onnx_files_29_01_26/onnx/jpeg_ai_range/zi_f"
+    glob: "jai_convlr_*.onnx"
+    limit: 10
+  - test_type: "fc_extended_18_11_25"
+    dir: "models/onnx_files_18_11_25/Extended fully connected"
+    glob: "fc*.onnx"
+  - test_type: "ps_23_02_26"
+    dir: "models/onnx_files_23_02_26/pixel_shuffle"
+    glob: "ps*.onnx"
+    limit: 13
+  - test_type: "p_nchw_nhwc_03_03_26"
+    dir: "models/onnx_files_03_03_26/permute_concat"
+    glob: "p_nchw_nhwc*.onnx"
+    limit: 11

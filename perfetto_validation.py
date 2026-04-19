@@ -48,7 +48,7 @@ from validation_metadata import write_run_manifest
 
 # ── Paths ──────────────────────────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR
 OUTPUT_DIR = SCRIPT_DIR / "perfetto_results"
 DEFAULT_CONFIG = SCRIPT_DIR / "validation_config.yaml"
 
@@ -67,16 +67,48 @@ def load_config(config_path: Path) -> Dict:
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
 
-    # Resolve repeatability workload paths
+    # Resolve repeatability workload paths from the validation-local model bundle.
     rep_workloads = {}
     for wclass, fname in cfg.get("repeatability_workloads", {}).items():
         rep_workloads[wclass] = PROJECT_ROOT / "models" / "zi_t" / fname
 
-    # Resolve sensitivity model lists
-    def _resolve_list(section_key: str) -> List[Path]:
-        sec = cfg.get(section_key, {})
+    # Resolve sensitivity model lists relative to the validation repo root.
+    def _resolve_spec(sec: Dict) -> List[Path]:
         base = PROJECT_ROOT / sec.get("dir", "")
-        return [base / m for m in sec.get("models", [])]
+        models = [base / m for m in sec.get("models", [])]
+        if models:
+            discovered = models
+        else:
+            glob_pattern = sec.get("glob")
+            filename_prefix = sec.get("filename_prefix")
+            recursive = bool(sec.get("recursive", False))
+            if not glob_pattern and not filename_prefix:
+                return []
+
+            pattern = glob_pattern or "*.onnx"
+            candidates = base.rglob(pattern) if recursive else base.glob(pattern)
+            discovered = [p for p in candidates if p.is_file()]
+            if filename_prefix:
+                discovered = [p for p in discovered if p.name.startswith(filename_prefix)]
+
+        discovered = sorted(discovered, key=lambda p: p.name)
+        limit = sec.get("limit")
+        if isinstance(limit, int) and limit > 0:
+            discovered = discovered[:limit]
+        return discovered
+
+    def _resolve_list(section_key: str) -> List[Path]:
+        return _resolve_spec(cfg.get(section_key, {}))
+
+    extra_groups = []
+    for sec in cfg.get("sensitivity_extra_groups", []):
+        test_type = sec.get("test_type")
+        if not test_type:
+            continue
+        extra_groups.append({
+            "test_type": test_type,
+            "models": _resolve_spec(sec),
+        })
 
     return {
         # Timing
@@ -94,6 +126,7 @@ def load_config(config_path: Path) -> Dict:
         "sensitivity_conv_input":   _resolve_list("sensitivity_conv_input"),
         "sensitivity_conv_channel": _resolve_list("sensitivity_conv_channel"),
         "sensitivity_fc":           _resolve_list("sensitivity_fc"),
+        "sensitivity_extra_groups": extra_groups,
     }
 
 
@@ -166,7 +199,8 @@ def setup_device():
     dev_dir = PIXEL["device_dir"]
     binary = PIXEL["binary_name"]
     lib_path = PROJECT_ROOT / PIXEL["lib_path"]
-    binary_rel = PIXEL.get("binary_path", str(Path("Ndk_test") / binary))
+    cpp_shared_path = lib_path.parent / "libc++_shared.so"
+    binary_rel = PIXEL.get("binary_path", str(Path("device_runner") / binary))
     binary_path = PROJECT_ROOT / binary_rel
 
     print("\n── Setting up device ──────────────────────────────────")
@@ -204,7 +238,7 @@ def setup_device():
     # Push binary
     if not binary_path.exists():
         print(f"  ✗ Binary not found: {binary_path}")
-        print("    Compile the Android runner first (see validation/device_runner/build_android_runner.sh)")
+        print("    Compile the Android runner first (see device_runner/build_android_runner.sh)")
         sys.exit(1)
     _push_if_needed(binary_path, f"{dev_dir}/{binary}", binary, executable=True, always_push=True)
 
@@ -214,21 +248,11 @@ def setup_device():
         sys.exit(1)
     _push_if_needed(lib_path, f"{dev_dir}/libonnxruntime.so", "libonnxruntime.so")
 
-    # Push C++ standard library (required by the binary)
-    # Try to find it via NDK toolchain
-    ndk_cpp_lib = None
-    try:
-        clang = shutil.which("aarch64-linux-android31-clang++")
-        if clang:
-            ndk_root = Path(clang).parent.parent
-            ndk_cpp_lib = ndk_root / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
-    except Exception:
-        pass
-
-    if ndk_cpp_lib and ndk_cpp_lib.exists():
-        _push_if_needed(ndk_cpp_lib, f"{dev_dir}/libc++_shared.so", "libc++_shared.so")
+    # Push bundled C++ standard library required by the binary.
+    if cpp_shared_path.exists():
+        _push_if_needed(cpp_shared_path, f"{dev_dir}/libc++_shared.so", "libc++_shared.so")
     else:
-        print("  libc++_shared.so not found in NDK, assuming device copy is usable ⚠")
+        print("  libc++_shared.so not bundled locally, assuming device copy is usable ⚠")
 
     # Collect all models we need
     all_models = set()
@@ -237,6 +261,10 @@ def setup_device():
             all_models.add(mpath)
     for key in ("sensitivity_conv_input", "sensitivity_conv_channel", "sensitivity_fc"):
         for mpath in CFG[key]:
+            if mpath.exists():
+                all_models.add(mpath)
+    for group in CFG.get("sensitivity_extra_groups", []):
+        for mpath in group.get("models", []):
             if mpath.exists():
                 all_models.add(mpath)
 
@@ -411,11 +439,28 @@ def parse_model_params(filename: str) -> Dict:
         "op": None, "w": None, "h": None,
         "cin": None, "cout": None,
         "inFeat": None, "outFeat": None,
+        "batch_size": None,
     }
-    m = re.match(r"^([a-zA-Z]+)_", filename)
-    if m:
-        p["op"] = m.group(1)
+    known_prefixes = [
+        "p_nchw_nhwc",
+        "jai_convlr",
+        "jai_convr",
+        "jai_tconv",
+        "jai_conv",
+        "jai_ds",
+        "jai_lr",
+        "jai_r",
+    ]
+    for prefix in known_prefixes:
+        if filename.startswith(prefix + "_"):
+            p["op"] = prefix
+            break
+    if p["op"] is None:
+        m = re.match(r"^([a-zA-Z]+)_", filename)
+        if m:
+            p["op"] = m.group(1)
     for key, pat in [
+        ("batch_size", r"bs(\d+)"),
         ("w", r"w(\d+)"), ("h", r"h(\d+)"),
         ("cin", r"cin(\d+)"), ("cout", r"cout(\d+)"),
         ("inFeat", r"inFeat(\d+)"), ("outFeat", r"outFeat(\d+)"),
@@ -423,23 +468,59 @@ def parse_model_params(filename: str) -> Dict:
         m2 = re.search(pat, filename)
         if m2:
             p[key] = int(m2.group(1))
+
+    if p["cin"] is None:
+        m2 = re.search(r"(?:^|_)i(\d+)(?:_|$)", filename)
+        if m2:
+            p["cin"] = int(m2.group(1))
+    if p["cout"] is None:
+        m2 = re.search(r"(?:^|_)o(\d+)(?:_|$)", filename)
+        if m2:
+            p["cout"] = int(m2.group(1))
+    if p["cin"] is None:
+        m2 = re.search(r"(?:^|_)c(\d+)(?:_|$)", filename)
+        if m2:
+            p["cin"] = int(m2.group(1))
+    if p["w"] is None and p["h"] is not None and filename.startswith("p_nchw_nhwc_"):
+        p["w"] = p["h"]
+
+    macruntime = re.search(r"fc_macruntime_[A-Za-z0-9]+_gemm(\d+)\.onnx$", filename)
+    if macruntime:
+        gemm_count = int(macruntime.group(1))
+        p["op"] = "fc"
+        p["inFeat"] = 8192
+        p["outFeat"] = 8192 * gemm_count
+        p["gemm_count"] = gemm_count
     return p
 
 
 def compute_mac_count(params: Dict) -> int:
     """Estimate MAC count from parsed model parameters."""
     op = (params.get("op") or "").lower()
-    if op in ("conv", "tconv"):
+    if op in ("conv", "tconv", "jai_conv", "jai_tconv", "jai_convr", "jai_convlr"):
         w = params.get("w") or 1
         h = params.get("h") or 1
         cin = params.get("cin") or 1
         cout = params.get("cout") or 1
         k = 3
         return w * h * k * k * cin * cout
+    elif op in ("jai_ds",):
+        w = params.get("w") or 1
+        h = params.get("h") or 1
+        cin = params.get("cin") or 1
+        cout = params.get("cout") or 1
+        k = 3
+        return (w * h * k * k * cin) + (w * h * cin * cout)
     elif op in ("fc", "linear"):
+        batch = params.get("batch_size") or 1
         inf = params.get("inFeat") or params.get("cin") or 1
         outf = params.get("outFeat") or params.get("cout") or 1
-        return inf * outf
+        return batch * inf * outf
+    elif op in ("jai_r", "jai_lr", "relu", "ps", "p_nchw_nhwc"):
+        w = params.get("w") or 1
+        h = params.get("h") or 1
+        c = params.get("cin") or 1
+        return w * h * c
     else:
         w = params.get("w") or 1
         h = params.get("h") or 1
@@ -1044,7 +1125,11 @@ def run_repeatability(provider: str, reps: int, workload_classes: Optional[List[
 #  SENSITIVITY
 # ═══════════════════════════════════════════════════════════════════════════
 
-def run_sensitivity(provider: str, reps: int):
+def run_sensitivity(
+    provider: str,
+    reps: int,
+    test_types: Optional[List[str]] = None,
+):
     """Run scaling tests.  Each model × rep gets its own Perfetto trace."""
     rows = []
     cooldown = CFG["cooldown_s"]
@@ -1055,6 +1140,15 @@ def run_sensitivity(provider: str, reps: int):
         "conv_channel": CFG["sensitivity_conv_channel"],
         "fc_params":    CFG["sensitivity_fc"],
     }
+    for group in CFG.get("sensitivity_extra_groups", []):
+        tests[group["test_type"]] = group.get("models", [])
+
+    if test_types:
+        wanted = set(test_types)
+        tests = {tname: models for tname, models in tests.items() if tname in wanted}
+        missing = wanted.difference(tests.keys())
+        for tname in sorted(missing):
+            print(f"  ⚠ Unknown test type '{tname}', skipping")
 
     for tidx, (tname, models) in enumerate(tests.items()):
         if not models:
@@ -1168,6 +1262,44 @@ def run_sensitivity(provider: str, reps: int):
     return df
 
 
+def build_sensitivity_power_report(df: pd.DataFrame) -> pd.DataFrame:
+    """Summarise sensitivity results to one row per model/provider.
+
+    Output units:
+      avg_power     -> W
+      runtimeperinf -> us
+      energyperinf  -> mJ
+    """
+    columns = [
+        "filename",
+        "hardware_provider",
+        "avg_power",
+        "runtimeperinf",
+        "energyperinf",
+        "num_reps",
+    ]
+    if df.empty:
+        return pd.DataFrame(columns=columns)
+
+    summary = (
+        df.groupby(["provider", "model"], as_index=False)
+        .agg(
+            avg_power=("power_w", "mean"),
+            runtimeperinf=("usperinf", "mean"),
+            energyperinf=("mjperinf", "mean"),
+            num_reps=("rep", "count"),
+        )
+        .rename(columns={
+            "provider": "hardware_provider",
+            "model": "filename",
+        })
+        .sort_values(["hardware_provider", "filename"])
+        .reset_index(drop=True)
+    )
+
+    return summary[columns]
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 #  CLI
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1197,6 +1329,22 @@ def main():
         help="Override repetitions from config",
     )
     parser.add_argument(
+        "--warmup-s", type=int, default=None,
+        help="Override warmup seconds from config",
+    )
+    parser.add_argument(
+        "--silence-s", type=int, default=None,
+        help="Override silence seconds from config",
+    )
+    parser.add_argument(
+        "--measurement-s", type=int, default=None,
+        help="Override measurement seconds from config",
+    )
+    parser.add_argument(
+        "--cooldown-s", type=int, default=None,
+        help="Override cooldown seconds from config",
+    )
+    parser.add_argument(
         "--output-dir", type=Path, default=OUTPUT_DIR,
         help="Directory for traces, CSVs, and manifests",
     )
@@ -1205,6 +1353,10 @@ def main():
         choices=["small", "medium", "heavy"],
         help="Repeatability only: limit to one or more workload classes",
     )
+    parser.add_argument(
+        "--test-type", nargs="+", default=None,
+        help="Sensitivity only: limit to one or more test types",
+    )
     args = parser.parse_args()
 
     # Load config
@@ -1212,6 +1364,15 @@ def main():
         print(f"✗ Config not found: {args.config}")
         sys.exit(1)
     CFG = load_config(args.config)
+    for arg_name, cfg_key in (
+        ("warmup_s", "warmup_s"),
+        ("silence_s", "silence_s"),
+        ("measurement_s", "measurement_s"),
+        ("cooldown_s", "cooldown_s"),
+    ):
+        override = getattr(args, arg_name)
+        if override is not None:
+            CFG[cfg_key] = override
     PIXEL = CFG["pixel"]
     OUTPUT_DIR = args.output_dir.resolve()
     print(f"✓ Config loaded: {args.config.name}")
@@ -1227,6 +1388,8 @@ def main():
     print(f"  Provider(s): {', '.join(providers)}")
     if args.workload:
         print(f"  Repeatability workloads: {', '.join(args.workload)}")
+    if args.test_type:
+        print(f"  Sensitivity test types: {', '.join(args.test_type)}")
 
     # Check device
     check_device()
@@ -1269,13 +1432,17 @@ def main():
         reps = args.reps or CFG["reps_sensitivity"]
         all_dfs = []
         for provider in providers:
-            df = run_sensitivity(provider, reps=reps)
+            df = run_sensitivity(provider, reps=reps, test_types=args.test_type)
             all_dfs.append(df)
         if all_dfs:
             combined = pd.concat(all_dfs, ignore_index=True)
             out_csv = OUTPUT_DIR / "sensitivity_results.csv"
             combined.to_csv(out_csv, index=False)
             print(f"\n✓ Sensitivity results → {out_csv}")
+            report_csv = OUTPUT_DIR / "sensitivity_power_report.csv"
+            report_df = build_sensitivity_power_report(combined)
+            report_df.to_csv(report_csv, index=False)
+            print(f"✓ Power report → {report_csv}")
             manifest = write_run_manifest(
                 OUTPUT_DIR,
                 script_name=Path(__file__).name,
@@ -1287,7 +1454,9 @@ def main():
                     "adb_serial": ADB_SERIAL,
                     "device_dir": PIXEL.get("device_dir"),
                     "results_csv": str(out_csv.resolve()),
+                    "report_csv": str(report_csv.resolve()),
                     "reps": reps,
+                    "test_type_filter": args.test_type or ["conv_input", "conv_channel", "fc_params"],
                     "trace_processor_present": bool(check_trace_processor()),
                 },
             )

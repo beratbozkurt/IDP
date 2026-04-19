@@ -51,7 +51,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 
 # ── Paths ──────────────────────────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = SCRIPT_DIR.parent
+PROJECT_ROOT = SCRIPT_DIR
 OUTPUT_DIR = SCRIPT_DIR / "codecarbon_results"
 DEFAULT_CONFIG = SCRIPT_DIR / "validation_config.yaml"
 
@@ -61,12 +61,12 @@ def load_config(config_path: Path) -> Dict:
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
 
-    # Resolve repeatability workload paths
+    # Resolve repeatability workload paths from the validation-local model bundle.
     rep_workloads = {}
     for wclass, fname in cfg.get("repeatability_workloads", {}).items():
         rep_workloads[wclass] = PROJECT_ROOT / "models" / "zi_t" / fname
 
-    # Resolve sensitivity model lists
+    # Resolve sensitivity model lists relative to the validation repo root.
     def _resolve_list(section_key: str) -> List[Path]:
         sec = cfg.get(section_key, {})
         base = PROJECT_ROOT / sec.get("dir", "")

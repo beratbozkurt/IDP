@@ -6,15 +6,20 @@ Long-run Perfetto discharge verification
 Run a single model for a long continuous measurement window and compare:
 
 1. Perfetto battery charge counters -> consumed mAh
-2. Expected battery drop from mAh / capacity
-3. Observed battery percent drop on the device
+2. Perfetto rail-energy estimates -> converted mAh
+3. Device-side battery snapshots -> cross-path consistency check
 
-This is the direct end-to-end check for:
-    "If the model consumes X mAh over ~1 hour, does the phone battery really
-    drop by about X / capacity * 100 percent?"
+This script does not use the `dumpsys batterystats` pipeline. The before/after
+device reads here come only from battery sysfs plus `dumpsys battery`.
+
+The main in-trace comparison is therefore:
+    "How do selected rail sums compare with Perfetto battery discharge?"
+
+The start/end sysfs snapshots are retained as a consistency check, not as the
+primary comparison target in the summary plot.
 
 Example:
-    python perfetto_discharge_verification.py --provider cpu --workload heavy --measurement-s 3600
+    python3 perfetto_discharge_verification.py --provider cpu --workload heavy --measurement-s 3600
 """
 
 from __future__ import annotations
@@ -53,8 +58,12 @@ def _read_sysfs_text(path: str) -> Optional[str]:
     return out if out and out != "NA" else None
 
 
-def read_device_battery_snapshot() -> Dict[str, object]:
-    """Read the device battery state directly from sysfs and dumpsys."""
+def read_device_battery_snapshot_sysfs() -> Dict[str, object]:
+    """Read a lightweight device battery snapshot from sysfs and dumpsys battery.
+
+    This is only for start/end consistency checks in the Perfetto workflow.
+    It is intentionally separate from the batterystats-based measurement path.
+    """
     snapshot = {
         "device_capacity_pct": _read_sysfs_int("/sys/class/power_supply/battery/capacity"),
         "device_charge_uah": _read_sysfs_int("/sys/class/power_supply/battery/charge_counter"),
@@ -86,7 +95,7 @@ def choose_model(cfg: Dict, *, workload: str, model_override: Optional[str]) -> 
         candidate = Path(model_override).expanduser()
         if candidate.exists():
             return candidate.resolve()
-        for base in [SCRIPT_DIR.parent / "models", SCRIPT_DIR.parent]:
+        for base in [SCRIPT_DIR / "models", SCRIPT_DIR]:
             matches = list(base.rglob(model_override))
             if matches:
                 return matches[0].resolve()
@@ -234,7 +243,7 @@ def main():
     pv.setup_device()
     ensure_model_on_device(model_path)
 
-    pre = read_device_battery_snapshot()
+    pre = read_device_battery_snapshot_sysfs()
     print(
         "Pre-run battery: "
         f"{pre.get('device_capacity_pct')}% sysfs, "
@@ -261,7 +270,7 @@ def main():
         print(f"Waiting {args.post_settle_s}s before the post-run battery snapshot...")
         time.sleep(args.post_settle_s)
 
-    post = read_device_battery_snapshot()
+    post = read_device_battery_snapshot_sysfs()
     print(
         "Post-run battery: "
         f"{post.get('device_capacity_pct')}% sysfs, "
@@ -286,6 +295,8 @@ def main():
         else pv.compute_battery_metrics_for_window(pd.DataFrame(), meas_start_boot, meas_end_boot)
     )
 
+    # Device-side snapshots are the validation target here. They are not the
+    # batterystats method; they are simple start/end battery reads.
     device_drop_pct = np.nan
     if pre.get("device_capacity_pct") is not None and post.get("device_capacity_pct") is not None:
         device_drop_pct = max(float(pre["device_capacity_pct"]) - float(post["device_capacity_pct"]), 0.0)

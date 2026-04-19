@@ -1,0 +1,30 @@
+.DS_Store
+**/.DS_Store
+__pycache__/
+*.py[cod]
+
+# Local environments and editor state
+.venv/
+*.code-workspace
+
+# Large/local artifacts. Keep these on disk or external storage, not in git.
+models/
+plots_from_serdar/
+
+# New generated traces/results are ignored by default.
+# Existing tracked artifacts remain tracked until explicitly removed with git.
+*.perfetto-trace
+*.trace
+perfetto_results*/
+batterystats_results*/
+batterystats_discharge_runs/
+perfetto_discharge_runs/
+sweep_runs/
+
+# Presentation exports are generated artifacts. Keep markdown sources tracked.
+*.pptx
+*.pdf
+
+# One-off handoff/experiment artifacts. Keep canonical outputs in result folders.
+combined_*.csv
+*_perfetto_config.yaml

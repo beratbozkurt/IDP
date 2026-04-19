@@ -32,6 +32,11 @@ static long long boot_ms_now() {
 ModelParams parseFilename(const char* filename) {
     ModelParams params = {0};
     params.is_fc = 0;
+    char jai_op[24] = {0};
+    int custom_hw = 0;
+    int custom_k = 0;
+    int custom_p = 0;
+    int custom_s = 0;
     
     // Try FC pattern: fc_inFeat64_outFeat32_zi_f.onnx
     if (sscanf(filename, "%31[^_]_inFeat%d_outFeat%d",
@@ -41,6 +46,49 @@ ModelParams parseFilename(const char* filename) {
         params.cout = 1;
         params.width = params.inFeat;
         params.height = 1;
+        return params;
+    }
+
+    // Try JPEG-AI conv-style pattern: jai_conv_w32_h32_i64_o128_...
+    if (sscanf(filename, "jai_%23[^_]_w%d_h%d_i%d_o%d",
+               jai_op, &params.width, &params.height,
+               &params.cin, &params.cout) == 5) {
+        snprintf(params.op_name, sizeof(params.op_name), "jai_%s", jai_op);
+        return params;
+    }
+
+    // Try JPEG-AI activation pattern: jai_r_w64_h64_i256_o_...
+    if (sscanf(filename, "jai_%23[^_]_w%d_h%d_i%d_o_",
+               jai_op, &params.width, &params.height, &params.cin) == 4) {
+        snprintf(params.op_name, sizeof(params.op_name), "jai_%s", jai_op);
+        params.cout = params.cin;
+        return params;
+    }
+
+    // Try pixel shuffle pattern: ps_w32_h32_i144_r4.onnx
+    int upscale = 0;
+    if (sscanf(filename, "ps_w%d_h%d_i%d_r%d",
+               &params.width, &params.height, &params.cin, &upscale) == 4) {
+        strcpy(params.op_name, "ps");
+        params.cout = (upscale > 0) ? params.cin / (upscale * upscale) : params.cin;
+        return params;
+    }
+
+    // Try NCHW -> NHWC permute pattern: p_nchw_nhwc_h64_c128.onnx
+    if (sscanf(filename, "p_nchw_nhwc_h%d_c%d",
+               &params.height, &params.cin) == 2) {
+        strcpy(params.op_name, "p_nchw_nhwc");
+        params.width = params.height;
+        params.cout = params.cin;
+        return params;
+    }
+
+    // Try custom conv pattern: conv2d_cin128_hw128_k1_cout16_p0_s4.onnx
+    if (sscanf(filename, "%31[^_]_cin%d_hw%d_k%d_cout%d_p%d_s%d",
+               params.op_name, &params.cin, &custom_hw, &custom_k,
+               &params.cout, &custom_p, &custom_s) == 7) {
+        params.width = custom_hw;
+        params.height = custom_hw;
         return params;
     }
     
@@ -190,11 +238,47 @@ int main(int argc, char* argv[]) {
     }
     
     // Setup input tensor
-    int64_t input_shape[4];
+    int64_t input_shape[8];
     size_t input_size;
     size_t input_ndims;
+    size_t input_count = 0;
+    OrtTypeInfo* input_type_info = NULL;
+    const OrtTensorTypeAndShapeInfo* input_tensor_info = NULL;
+
+    status = api->SessionGetInputCount(session, &input_count);
+    if (status != NULL) {
+        printf("ERROR: Failed to get input count\n");
+        api->ReleaseStatus(status);
+        api->ReleaseSession(session);
+        api->ReleaseSessionOptions(opts);
+        api->ReleaseEnv(env);
+        return 1;
+    }
+
+    status = api->SessionGetInputTypeInfo(session, 0, &input_type_info);
+    if (status == NULL) {
+        status = api->CastTypeInfoToTensorInfo(input_type_info, &input_tensor_info);
+    }
+
+    if (status == NULL) {
+        status = api->GetDimensionsCount(input_tensor_info, &input_ndims);
+    }
+
+    if (status == NULL && input_ndims > 0 && input_ndims <= 8) {
+        status = api->GetDimensions(input_tensor_info, input_shape, input_ndims);
+    }
+
+    if (status != NULL) {
+        if (input_type_info) api->ReleaseTypeInfo(input_type_info);
+        printf("WARNING: Failed to query model input shape, falling back to filename-derived shape\n");
+        input_ndims = 0;
+        status = NULL;
+    } else if (input_type_info) {
+        api->ReleaseTypeInfo(input_type_info);
+        input_type_info = NULL;
+    }
     
-    if (params.is_fc) {
+    if (input_ndims == 0 && params.is_fc) {
         // FC layer: 2D input [1, inFeat]
         input_shape[0] = 1;
         input_shape[1] = params.inFeat;
@@ -202,7 +286,7 @@ int main(int argc, char* argv[]) {
         input_ndims = 2;
         printf("Operation: %s (FC), Dimensions: %d->%d\n",
                params.op_name, params.inFeat, params.outFeat);
-    } else {
+    } else if (input_ndims == 0) {
         // Conv / elementwise: 4D input [1, cin, H, W]
         input_shape[0] = 1;
         input_shape[1] = params.cin;
@@ -210,6 +294,19 @@ int main(int argc, char* argv[]) {
         input_shape[3] = params.width;
         input_size = params.cin * params.height * params.width;
         input_ndims = 4;
+    } else {
+        input_size = 1;
+        for (size_t i = 0; i < input_ndims; i++) {
+            if (input_shape[i] <= 0) {
+                printf("ERROR: Dynamic input shape is not supported in benchmark runner\n");
+                api->ReleaseSession(session);
+                api->ReleaseSessionOptions(opts);
+                api->ReleaseEnv(env);
+                return 1;
+            }
+            input_size *= (size_t)input_shape[i];
+        }
+        printf("Model input rank: %zu\n", input_ndims);
     }
     
     float* input_data = (float*)malloc(input_size * sizeof(float));
@@ -261,15 +358,13 @@ int main(int argc, char* argv[]) {
     size_t num_inputs = 1;
     
     // Check if model has multiple inputs
-    size_t input_count;
-    status = api->SessionGetInputCount(session, &input_count);
     if (status == NULL && input_count > 1) {
         input_data2 = (float*)malloc(input_size * sizeof(float));
         memcpy(input_data2, input_data, input_size * sizeof(float));
         
         status = api->CreateTensorWithDataAsOrtValue(mem_info, input_data2,
                                            input_size * sizeof(float),
-                                           input_shape, 4,
+                                           input_shape, input_ndims,
                                            ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
                                            &input_tensor2);
         if (status == NULL) {

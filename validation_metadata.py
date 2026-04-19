@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Helpers to persist reproducibility metadata for validation runs."""
+"""Helpers to persist reproducibility metadata for validation runs.
+
+The generated ``run_manifest.json`` files are provenance sidecars: they capture
+the config snapshot and run context used to produce a result folder. They are
+useful for reproducibility and auditability, but they are not part of the
+measurement calculation itself.
+"""
 
 from __future__ import annotations
 
